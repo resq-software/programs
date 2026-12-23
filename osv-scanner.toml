@@ -214,7 +214,11 @@ reason = "pin-utils 0.1.0 only, unmaintained (repo archived 2026-10-01, no fixed
 name = "curve25519-dalek"
 version = "4.1.3"
 ecosystem = "crates.io"
-ignore = true
+# vulnerability.ignore rather than a blanket ignore: this exception is about one
+# advisory, so license scanning stays on. effectiveUntil forces a re-look instead
+# of letting the exception outlive the reason for it.
+vulnerability.ignore = true
+effectiveUntil = 2027-06-30
 # RUSTSEC-2026-0620 -- scalar multiplication on an attacker-chosen Edwards or
 # Ristretto point can return a wrong result. Only the AVX-512 backend is
 # affected; serial, fiat and simd (AVX2) are explicitly not. Fixed in 5.1.0,
@@ -234,7 +238,11 @@ reason = "curve25519-dalek 4.1.3 only; AVX-512 backend never selected here and a
 name = "curve25519-dalek"
 version = "3.2.0"
 ecosystem = "crates.io"
-ignore = true
+# vulnerability.ignore rather than a blanket ignore: this exception is about one
+# advisory, so license scanning stays on. effectiveUntil forces a re-look instead
+# of letting the exception outlive the reason for it.
+vulnerability.ignore = true
+effectiveUntil = 2027-06-30
 # RUSTSEC-2026-0620 again, on the older pin. Reached only through
 # ed25519-dalek 1.0.1, which arrives via the vendored solana-program-test
 # dev-dependency -- the same path RUSTSEC-2022-0093 is excepted for above.
