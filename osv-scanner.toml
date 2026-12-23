@@ -1,3 +1,17 @@
+# Copyright 2026 ResQ Systems, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # OSV-Scanner configuration for resq-software/programs.
 #
 # Each [[IgnoredVulns]] block carries a rationale for why the advisory cannot
@@ -142,7 +156,7 @@ reason = "lru 0.7.8 only: fixed in 0.18.2 but solana-tpu-client-next pins ^0.7.7
 # ── Remaining advisories with no reachable fix ───────────────────────────────
 #
 # Everything else osv-scanner reported was lifted to a fixed version by
-# `cargo update` instead of being excepted here. These four are what is left.
+# `cargo update` instead of being excepted here. These six are what is left.
 # Each is version-scoped for the reason given above: an IgnoredVulns entry
 # matches by advisory ID alone and would suppress a future regression on a
 # version that nobody has assessed.
@@ -195,3 +209,34 @@ ignore = true
 # dev-only. The crate is two macros (`pin_mut!`, `unsafe_pinned!`); the stated
 # remedy is for hyper to adopt core::pin::pin!, which is upstream work.
 reason = "pin-utils 0.1.0 only, unmaintained (repo archived 2026-10-01, no fixed release); transitive via hyper 1.8.1"
+
+[[PackageOverrides]]
+name = "curve25519-dalek"
+version = "4.1.3"
+ecosystem = "crates.io"
+ignore = true
+# RUSTSEC-2026-0620 -- scalar multiplication on an attacker-chosen Edwards or
+# Ristretto point can return a wrong result. Only the AVX-512 backend is
+# affected; serial, fiat and simd (AVX2) are explicitly not. Fixed in 5.1.0,
+# a semver-major move this workspace cannot make on its own: 4.1.3 is required
+# by solana-address, solana-curve25519, solana-perf, solana-zk-sdk,
+# solana-zk-token-sdk, spl-token-confidential-transfer-proof-generation and
+# ed25519-dalek 2.2.0.
+#
+# This path is NOT dev-only, unlike the dalek exceptions above: solana-address
+# reaches anchor-lang and therefore the on-chain programs. The affected code is
+# still not reachable here. The backend is chosen at compile time, nothing in
+# this workspace opts into AVX-512, and the SBF target has no AVX-512 to
+# select. Drop this block when Solana and Anchor move to dalek 5.x.
+reason = "curve25519-dalek 4.1.3 only; AVX-512 backend never selected here and absent on SBF; fixed in 5.1.0 but pinned to 4.x by solana-* and anchor-lang"
+
+[[PackageOverrides]]
+name = "curve25519-dalek"
+version = "3.2.0"
+ecosystem = "crates.io"
+ignore = true
+# RUSTSEC-2026-0620 again, on the older pin. Reached only through
+# ed25519-dalek 1.0.1, which arrives via the vendored solana-program-test
+# dev-dependency -- the same path RUSTSEC-2022-0093 is excepted for above.
+# Version-scoped, so the advisory still fires on any other 1.1.0-5.0.0 pin.
+reason = "curve25519-dalek 3.2.0 only; AVX-512 backend never selected here; dev-only via ed25519-dalek 1.0.1 from vendored solana-program-test"
