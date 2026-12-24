@@ -151,12 +151,62 @@ if ! hskip notify && [ "$IS_BRANCH_CHECKOUT" = "1" ] && [ "$PREV_HEAD" != "$NEW_
     # `if/then/fi` rather than `cmd && echo`: as the last statement in this
     # block a non-matching `grep` leaves a non-zero status behind, which makes
     # a perfectly clean checkout look like a failed hook.
-    if grep -qE "(^|/)Cargo\.lock$"  <<<"$CHANGED"; then echo "📦 Cargo.lock changed — run: cargo build"; fi
+    # Name the workspace each lockfile belongs to. Hooks run from the worktree
+    # root, so a bare command targets the ROOT workspace regardless of which
+    # lockfile changed, and a monorepo root need not include the nested
+    # workspaces that define their own. Advice that cannot resync the thing
+    # that actually changed is worse than no advice.
+    #
+    # A `while read` loop keeps the status hygiene the `if/then/fi` form above
+    # was written for: when the body never runs the loop still exits 0, so a
+    # clean checkout does not look like a failed hook.
+    #
+    # `dirname --`, `%q` and the leading `./` all concern paths git hands us
+    # verbatim. A path may begin with `-`, which dirname reads as an option and,
+    # under `set -e`, would end the hook before the local-hook dispatch below;
+    # it may contain spaces, which split a copied command into two arguments;
+    # and `-workspace/Cargo.toml` is shell-safe yet still parsed as an option by
+    # cargo itself, which only a `./` prefix settles. Printing a command that
+    # errors when pasted is the same failure as printing none.
+    #
+    # The existence guard covers the other direction: the changed-path list
+    # includes deletions, so a checkout or merge that removes a workspace would
+    # otherwise advise building a manifest that is no longer there. Testing the
+    # manifest rather than the lockfile keeps the advice when only the lock was
+    # deleted and the workspace itself remains.
+    while IFS= read -r lock; do
+        [ -z "$lock" ] && continue
+        dir=$(dirname -- "$lock")
+        if [ "$dir" = "." ]; then
+            echo "📦 Cargo.lock changed — run: cargo build"
+        elif [ -f "$dir/Cargo.toml" ]; then
+            printf '📦 %s changed — run: cargo build --manifest-path %q\n' \
+                "$lock" "./$dir/Cargo.toml"
+        fi
+    done <<<"$(grep -E "(^|/)Cargo\.lock$" <<<"$CHANGED" || true)"
     # `\?` is a GNU BRE extension; BSD grep on macOS reads it as a literal `?`,
     # so the optional-`b` form needs ERE to match on every developer's box.
     if grep -qE "(^|/)bun\.lockb?$"  <<<"$CHANGED"; then echo "📦 bun.lock changed — run: bun install"; fi
     if grep -qE "(^|/)uv\.lock$"     <<<"$CHANGED"; then echo "📦 uv.lock changed — run: uv sync"; fi
-    if grep -qE "(^|/)flake\.lock$"  <<<"$CHANGED"; then echo "📦 flake.lock changed — exit and re-enter: nix develop"; fi
+    # Name the workspace each lockfile belongs to. Hooks run from the worktree
+    # root, so a bare command targets the ROOT workspace regardless of which
+    # lockfile changed, and a monorepo root need not include the nested
+    # workspaces that define their own. Advice that cannot resync the thing
+    # that actually changed is worse than no advice.
+    #
+    # A `while read` loop keeps the status hygiene the `if/then/fi` form above
+    # was written for: when the body never runs the loop still exits 0, so a
+    # clean checkout does not look like a failed hook.
+    while IFS= read -r lock; do
+        [ -z "$lock" ] && continue
+        dir=$(dirname -- "$lock")
+        if [ "$dir" = "." ]; then
+            echo "📦 flake.lock changed — exit and re-enter: nix develop"
+        elif [ -d "$dir" ]; then
+            printf '📦 %s changed — exit and re-enter: nix develop %q\n' \
+                "$lock" "./$dir"
+        fi
+    done <<<"$(grep -E "(^|/)flake\.lock$" <<<"$CHANGED" || true)"
 fi
 
 LOCAL_HOOK="$(git rev-parse --show-toplevel)/.git-hooks/local-post-checkout"
