@@ -246,6 +246,79 @@ $PUSH_REFS
 EOF
 fi
 
+# ── Git LFS ─────────────────────────────────────────────────────────────────
+# `git lfs install` writes a pre-push hook of its own that calls only
+# `git lfs pre-push`. It and this hook both want to be the file git executes,
+# so whichever is installed second silently disables the other: either LFS
+# objects stop uploading, or every check in this file stops running. Repos hit
+# by this have had to hand-maintain a merged hook, which the next install then
+# overwrote.
+#
+# So this hook runs LFS itself. After the per-ref policy guards, which are
+# cheap and can refuse the push outright -- no sense uploading objects for a
+# push a branch-name rule is about to reject -- and before local-pre-push,
+# whose language checks can run for minutes.
+#
+# There is deliberately no GIT_HOOKS_SKIP token. Skipping this does not skip a
+# check; it produces a push whose pointer files reference objects that were
+# never sent, which looks fine locally and is broken for everyone else.
+#
+# Run it whenever git-lfs is present, with no probe first. Two earlier attempts
+# got this wrong in opposite directions, and both are worth recording.
+#
+# Probing the index and tracked .gitattributes looked safer and silently
+# reintroduced the exact failure this section exists to prevent. Push a branch
+# whose LFS attributes are not in the CURRENT checkout -- `git push origin
+# other-branch` while standing on a branch with no .gitattributes -- and the
+# probe finds nothing, LFS never runs, and the pointer files go up without their
+# objects. `git lfs pre-push` reads the ref records on stdin and decides for
+# itself what the push actually contains, which is the only thing that can
+# answer the question correctly.
+#
+# That probe was added because the hook test suite reported `Invalid remote name
+# "origin"`. The fault was the fixture, not the hook: those repositories never
+# configure an `origin` remote, so git-lfs could not resolve the name. Real git
+# always invokes pre-push with a resolvable remote, and against one, `git lfs
+# pre-push` in a repository with no LFS objects exits 0 and does nothing --
+# measured, not assumed.
+#
+# Config is deliberately not probed either: `git lfs install` writes filter.lfs.*
+# into GLOBAL config by default, so it reads true in every repository on the
+# machine.
+if command -v git-lfs >/dev/null 2>&1; then
+    # Re-supply captured stdin, exactly as the local override below does:
+    # `git lfs pre-push` reads the same ref records this hook consumed.
+    if [ -n "$PUSH_REFS" ]; then
+        printf '%s\n' "$PUSH_REFS" | git lfs pre-push "$@"
+    else
+        git lfs pre-push "$@" </dev/null
+    fi
+elif [ -n "$(git ls-files ':(attr:filter=lfs)' 2>/dev/null | head -n 1)" ] \
+    || [ -n "$(git ls-files -z '*.gitattributes' 2>/dev/null \
+        | xargs -0 -r grep -lE '^[[:space:]]*[^#[:space:]].*filter=lfs' 2>/dev/null | head -n 1)" ]; then
+    # LFS-tracked paths but no git-lfs binary: pushing now sends pointer files
+    # and leaves the objects behind. Refuse, as the hook `git lfs install`
+    # writes does.
+    #
+    # A commented-out rule must not count: a .gitattributes holding only
+    # `# *.bin filter=lfs` describes no LFS content, and refusing that push
+    # rejects one that was perfectly fine.
+    #
+    # The test is "first non-whitespace character is not #", which is git's own
+    # rule, rather than "no # before filter=lfs". Those differ on a real and
+    # legal line: `"#*.bin" filter=lfs` carries the # inside a quoted pattern
+    # and IS active -- `git check-attr filter -- '#one.bin'` reports
+    # `filter: lfs` -- so the narrower test would miss it and stay silent about
+    # a repository that genuinely needs git-lfs.
+    #
+    # This probe is best-effort by nature: it reads the current checkout, so it
+    # shares the blind spot described above and can miss an LFS branch pushed
+    # from elsewhere. That is tolerable here because it only decides whether to
+    # print this message -- the upload path above no longer depends on it.
+    printf >&2 '\n%s\n\n' "This repository uses Git LFS but 'git-lfs' is not on PATH."
+    exit 2
+fi
+
 # ── Local override (language-specific checks) ───────────────────────────────
 LOCAL_HOOK="$(git rev-parse --show-toplevel)/.git-hooks/local-pre-push"
 if ! hskip local && [ -x "$LOCAL_HOOK" ]; then
