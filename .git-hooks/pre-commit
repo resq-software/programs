@@ -113,6 +113,21 @@ if [ -n "$HSKIP_BAD" ]; then
     HSKIP_SET=' '
 fi
 
+# RESQ_PRECOMMIT_SKIP was this hook's own granular list before GIT_HOOKS_SKIP
+# grew per-hook tokens. It is no longer read anywhere. Saying so is the whole
+# point: ignoring it in silence runs the checks a developer asked to skip and
+# leaves them guessing why, which is the same class of bug as a skip that
+# disables more than it names. The tokens are identical, so the fix is a
+# rename, and the reason it was ever a separate variable — that
+# GIT_HOOKS_SKIP=audit also blanket-skipped commit-msg — no longer holds.
+if [ -n "${RESQ_PRECOMMIT_SKIP:-}" ]; then
+    printf '\n⚠️  RESQ_PRECOMMIT_SKIP=%s is set but is no longer read.\n' \
+        "$RESQ_PRECOMMIT_SKIP" >&2
+    printf '   GIT_HOOKS_SKIP replaced it, takes the same tokens, and scopes them\n' >&2
+    printf '   per hook, so a narrow skip no longer reaches commit-msg.\n' >&2
+    printf '   Use instead:  GIT_HOOKS_SKIP=%q\n\n' "$RESQ_PRECOMMIT_SKIP" >&2
+fi
+
 # hskip <token> — true when this invocation must skip that check.
 hskip() {
     if [ "$HSKIP_ALL" = 1 ]; then return 0; fi
@@ -167,14 +182,18 @@ hskip_mark ''           'Debug statements'
 hskip_mark ''           'Secrets scan'
 hskip_mark 'audit'      'Security audit'
 hskip_mark 'format'     'Formatters (rust/ts/py/c++/c#)'
-hskip_mark 'versioning' 'Versioning / changeset'
 hskip_mark 'local'      'local-pre-commit'
 
 if [ "$HSKIP_ALL" = 1 ]; then
     hskip_report 'THE SECRETS SCAN DID NOT RUN — do not record these checks as passed.'
     exit 0
 fi
-hskip_report ""
+# Versioning is deliberately absent from the list above. git sets
+# GIT_INDEX_FILE for every hook, which puts `resq pre-commit` in plain mode,
+# and plain mode does not perform that step at all. Marking it would put
+# "Versioning / changeset" in the RUNNING line of a report whose whole purpose
+# is to say truthfully what did and did not happen.
+hskip_report 'Versioning / changeset is not listed: a hook always runs resq in plain mode, which never performs it.'
 
 # Map named tokens onto the flags `resq pre-commit` already supports.
 RESQ_SKIP_FLAGS=''
@@ -213,7 +232,7 @@ else
     echo "❌ resq not found — NO ResQ pre-commit checks ran. Refusing." >&2
     echo "   Not run: Copyright headers, Large file check, Debug statements," >&2
     echo "            Secrets scan, Security audit, Formatters, Versioning." >&2
-    echo "   Install: enter 'nix develop', or run:" >&2
+    echo "   Install resq with:" >&2
     echo "     cargo install --git https://github.com/resq-software/crates resq-cli" >&2
     echo "   If you genuinely cannot install it, opt out ON PURPOSE with" >&2
     echo "   GIT_HOOKS_SKIP=all — it prints exactly which checks it disabled." >&2
