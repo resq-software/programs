@@ -7,3 +7,7 @@ test-ledger/
 
 # Local agent/tool settings; never tracked.
 .claude/settings.local.json
+
+# Build and tool output. These capture absolute paths from the machine that
+# produced them, which must not land in a public repository.
+*.log
