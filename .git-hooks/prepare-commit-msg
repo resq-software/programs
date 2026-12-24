@@ -167,12 +167,19 @@ if [ -z "$COMMIT_MSG_FILE" ] || [ ! -f "$COMMIT_MSG_FILE" ]; then
     exit 1
 fi
 
+# These conditions decide whether a TICKET PREFIX makes sense, and nothing
+# more. They used to `exit 0`, which also skipped the local override below --
+# so an executable local-prepare-commit-msg never ran for `git commit -m`,
+# amend, merge, squash, or on a detached HEAD. `git commit -m` is the ordinary
+# path, so the override was silently dead most of the time, contradicting the
+# note below that only `local` or `all` disables it.
+TICKET_ELIGIBLE=1
 case "$COMMIT_SOURCE" in
-    merge|squash|message|commit) exit 0 ;;
+    merge|squash|message|commit) TICKET_ELIGIBLE=0 ;;
 esac
 
 BRANCH=$(git symbolic-ref --short HEAD 2>/dev/null || echo "")
-[ -z "$BRANCH" ] && exit 0
+[ -z "$BRANCH" ] && TICKET_ELIGIBLE=0
 
 # Announce what this invocation will and will not do before doing any of it,
 # as pre-commit, commit-msg and pre-push do. `all` skips the whole hook, the
@@ -184,7 +191,7 @@ hskip_report ""
 [ "$HSKIP_ALL" = 1 ] && exit 0
 
 TICKET=$(grep -oE '[A-Z]{2,}-[0-9]+' <<<"$BRANCH" | head -1 || true)
-if ! hskip ticket && [ -n "$TICKET" ]; then
+if [ "$TICKET_ELIGIBLE" = 1 ] && ! hskip ticket && [ -n "$TICKET" ]; then
     COMMIT_MSG=$(cat "$COMMIT_MSG_FILE")
     if ! grep -qF -- "$TICKET" <<<"$COMMIT_MSG"; then
         printf '[%s] %s\n' "$TICKET" "$COMMIT_MSG" > "$COMMIT_MSG_FILE"
