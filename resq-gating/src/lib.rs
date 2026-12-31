@@ -233,7 +233,7 @@ pub mod resq_gating {
 
         // 6. Reconstruct the expected message payload to verify telemetry data integrity.
         // Must match the packed `TelemetryPayload` layout signed on the drone
-        // (services/edge-aeai/include/tpm_signing.hpp) byte-for-byte:
+        // by its TPM signing header, byte-for-byte:
         // permit_id[32], waypoint_index (u16 LE), lat (f64 LE), lon (f64 LE),
         // alt (f32 LE), timestamp (i64 LE) — 62 bytes total.
         let mut expected_msg = Vec::with_capacity(PRECOMPILE_MSG_SIZE);

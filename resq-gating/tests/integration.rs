@@ -84,7 +84,7 @@ fn attestation_pda(permit: &SolanaPubkey, waypoint_index: u16) -> (SolanaPubkey,
     )
 }
 
-/// Packs the telemetry payload exactly as `services/edge-aeai/include/tpm_signing.hpp`'s
+/// Packs the telemetry payload exactly as the on-drone TPM signing header's
 /// `TelemetryPayload` struct does, and as `submit_attestation` reconstructs it on-chain:
 /// permit_id[32] || waypoint_index (u16 LE) || lat (f64 LE) || lon (f64 LE) ||
 /// alt (f32 LE) || timestamp (i64 LE) = 62 bytes.
