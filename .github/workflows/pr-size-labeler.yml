@@ -22,7 +22,13 @@ permissions: {}
 
 jobs:
   labeler:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    # Dependabot's pull requests come from branches in THIS repository, so
+    # the same-repo test above passes -- but a `pull_request` run raised by
+    # Dependabot gets a read-only GITHUB_TOKEN whatever `permissions:` asks
+    # for, so the label call would 403. Skip it rather than fail it.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository
+      && github.actor != 'dependabot[bot]'
     permissions:
       contents: read
       pull-requests: write
