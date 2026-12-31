@@ -10,7 +10,7 @@
 name: Conventional Title Labeler
 
 on:
-  pull_request_target: # zizmor: ignore[dangerous-triggers] -- needs write access; guarded by same-repo check
+  pull_request:
     types: [opened, edited, reopened, synchronize]
 
 permissions: {}
